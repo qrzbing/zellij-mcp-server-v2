@@ -12,7 +12,13 @@ The format is based on Keep a Changelog 2.0.0.
 
 ### Changed
 
-- Update `zellij-utils` to 0.45.1 for Zellij 0.45.1 compatibility.
+- Update `zellij-utils` to 0.46.1 for Zellij 0.46.1 compatibility.
+
+### Fixed
+
+- Resolve sessions by their display name when Zellij names sockets by session id.
+- Keep using the original socket path after renaming a session.
+- Register new sessions under a session id and wait for initialization before returning.
 
 ## [1.0.2] - 2026-07-15
 

@@ -1,7 +1,3 @@
-use std::path::Path;
-
-use anyhow::Context;
-
 use super::{ActionReplyMode, ZellijSessionManager};
 use crate::zellij_ipc;
 
@@ -14,12 +10,6 @@ impl ZellijSessionManager {
             return Ok(());
         }
 
-        let socket_dir = self
-            .socket_path
-            .parent()
-            .map(Path::to_path_buf)
-            .context("Session socket has no parent directory")?;
-
         self.send_action(
             vec![zellij_ipc::rename_session_action(new_name.clone())],
             ActionReplyMode::UnblockOrLog,
@@ -27,7 +17,9 @@ impl ZellijSessionManager {
         )?;
 
         self.session_name = new_name.clone();
-        self.socket_path = socket_dir.join(new_name);
+        // Zellij 0.46 names sockets after a stable session id and records the
+        // renamed display name in the session index. Keep using the socket we
+        // connected to; only the display name changes.
 
         tracing::debug!("Renamed session to: {}", self.session_name);
 

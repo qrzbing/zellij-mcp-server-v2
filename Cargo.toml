@@ -29,7 +29,7 @@ tokio = { version = "1", features = ["net", "rt-multi-thread", "signal"] }
 tokio-util = "0.7.18"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-zellij-utils = "0.45.1"
+zellij-utils = "0.46.1"
 
 [lints.clippy]
 await_holding_lock = "deny"

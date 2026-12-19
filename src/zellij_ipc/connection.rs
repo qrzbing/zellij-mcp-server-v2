@@ -6,7 +6,9 @@ use zellij_utils::{
     ipc::{ClientToServerMsg, IpcReceiverWithContext, IpcSenderWithContext, ServerToClientMsg},
 };
 
-use super::{client_exited_request, conn_status_request, is_connected_message};
+use super::{
+    attach_client_request, client_exited_request, conn_status_request, is_connected_message,
+};
 
 pub struct ZellijIpcConnection {
     sender: IpcSenderWithContext<ClientToServerMsg>,
@@ -42,4 +44,21 @@ pub fn probe_session(path: &Path) -> Result<bool> {
     let msg = conn.recv_server_msg()?;
     let _ = conn.send_client_msg(client_exited_request());
     Ok(is_connected_message(&msg))
+}
+
+/// Wait until the session has finished initializing.
+///
+/// `Action` messages sent before the session is ready are dropped by Zellij;
+/// an `AttachClient` handshake is the protocol's readiness barrier.
+pub fn wait_for_session_ready(path: &Path) -> Result<()> {
+    let mut conn = ZellijIpcConnection::connect(path)?;
+    conn.send_client_msg(attach_client_request(std::env::current_dir().ok(), None)?)?;
+    loop {
+        match conn.recv_server_msg()? {
+            ServerToClientMsg::UnblockInputThread | ServerToClientMsg::Exit { .. } => break,
+            _ => {}
+        }
+    }
+    let _ = conn.send_client_msg(client_exited_request());
+    Ok(())
 }

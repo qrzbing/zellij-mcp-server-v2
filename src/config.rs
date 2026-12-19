@@ -44,10 +44,10 @@ impl ZellijConfig {
         let mut sessions = BTreeSet::new();
 
         for candidate in self.candidate_socket_paths() {
-            if let Some(name) = candidate.file_name().and_then(|n| n.to_str())
-                && self.session_is_alive(name, &candidate)
+            if let Some(id) = candidate.file_name().and_then(|n| n.to_str())
+                && self.session_is_alive(id, &candidate)
             {
-                sessions.insert(name.to_string());
+                sessions.insert(zellij_utils::sessions::display_name_for_session_id(id));
             }
         }
 
@@ -59,22 +59,33 @@ impl ZellijConfig {
             .map_err(|error| anyhow::anyhow!(error))?;
 
         for candidate in self.candidate_socket_paths() {
-            if candidate.file_name().and_then(|name| name.to_str()) == Some(session_name)
-                && self.session_is_alive(session_name, &candidate)
+            let Some(id) = candidate.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if (id == session_name
+                || zellij_utils::sessions::display_name_for_session_id(id) == session_name)
+                && self.session_is_alive(id, &candidate)
             {
                 return Ok(false);
             }
         }
 
+        // Zellij 0.46 names sockets by a registered session id and keeps the
+        // display name in its session index. Register the new session first so
+        // its socket gets an id, then start and initialize the server exactly
+        // like a detached CLI session does.
         let socket_dir = self.socket_dir_for_creation();
         std::fs::create_dir_all(&socket_dir)?;
-        let socket_path = socket_dir.join(session_name);
+        let socket_path =
+            zellij_utils::consts::new_session_socket_path_in(&socket_dir, session_name);
 
         let mut child = Command::new(&self.zellij_bin_path)
             .arg("--server")
             .arg(&socket_path)
             .env("ZELLIJ", "0")
             .env("ZELLIJ_SESSION_NAME", session_name)
+            .env_remove("ZELLIJ_SESSION_ID")
+            .env_remove("ZELLIJ_PANE_ID")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -96,6 +107,7 @@ impl ZellijConfig {
                 if let Err(error) = child.try_wait() {
                     tracing::debug!("Failed to check zellij server child status: {}", error);
                 }
+                zellij_ipc::wait_for_session_ready(&socket_path)?;
                 return Ok(true);
             }
 
@@ -251,7 +263,11 @@ impl ZellijConfig {
                 continue;
             };
 
-            if candidate_name == session_name && self.session_is_alive(candidate_name, &candidate) {
+            if (candidate_name == session_name
+                || zellij_utils::sessions::display_name_for_session_id(candidate_name)
+                    == session_name)
+                && self.session_is_alive(candidate_name, &candidate)
+            {
                 return Ok(candidate);
             }
         }
